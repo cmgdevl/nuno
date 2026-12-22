@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, gte, sql } from "drizzle-orm";
 import { SqlRepo, type TokenDto } from "@nuno/api";
 import { INDEXER_CURSOR, WINDOW_CURSOR, getCursor } from "@nuno/indexer";
 import { AddressBook, MONAD_SECONDS_PER_BLOCK, scalar, sqliteSchema as s, txHex, type SqlDb } from "@nuno/shared";
@@ -57,13 +57,15 @@ export async function exportStatic(
     files++;
   };
 
-  const tokens = sortByGap(await repo.listTokens());
-  const pruned = new Set((await db.select({ id: s.tokens.id }).from(s.tokens).where(eq(s.tokens.pruned, 1))).map((r) => r.id));
+  const sourceBlock = (await getCursor(db, INDEXER_CURSOR)) ?? 0;
+  const windowStart = (await getCursor(db, WINDOW_CURSOR)) ?? sourceBlock;
+  const firstToken = (await getCursor(db, WINDOW_CURSOR)) ?? 0;
+  // Only tokens launched inside the window: after a restart, older ones live in the historical dataset.
+  const tokens = sortByGap(await repo.listTokens()).filter((t) => t.createBlock >= firstToken);
+  const pruned = new Set((await db.select({ id: s.tokens.id }).from(s.tokens).where(and(eq(s.tokens.pruned, 1), gte(s.tokens.createBlock, firstToken)))).map((r) => r.id));
   const prunedHex = new Set([...(await book.hexes([...pruned])).values()].map((h) => h.toLowerCase()));
 
   const entityIds = (await db.selectDistinct({ e: s.entityMembers.entity }).from(s.entityMembers)).map((r) => r.e);
-  const sourceBlock = (await getCursor(db, INDEXER_CURSOR)) ?? 0;
-  const windowStart = (await getCursor(db, WINDOW_CURSOR)) ?? sourceBlock;
   const fresh = opts.freshness ? await opts.freshness(sourceBlock, windowStart) : null;
   write("meta.json", {
     ...(opts.label ? { label: opts.label } : {}),
@@ -87,7 +89,6 @@ export async function exportStatic(
       curveTrades: await scalar(db, sql`select count(*) from curve_trades`),
       fundingEdges: await scalar(db, sql`select count(*) from funding_edges`),
     },
-    refreshIntervalMinutes: 20,
   });
   write("tokens.json", { sort: "holder_gap", count: tokens.length, tokens: tokens.map((t) => ({ ...t, pruned: prunedHex.has(t.address) })) });
 

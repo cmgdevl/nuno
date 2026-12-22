@@ -144,14 +144,13 @@ function buy(address token) external {
 }`
     : "";
   const range = meta?.window.startTime && meta.window.endTime ? dateRange(meta.window.startTime, meta.window.endTime) : null;
-  const refresh = (meta as { refreshIntervalMinutes?: number } | null)?.refreshIntervalMinutes ?? 15;
   const limits: Array<[string, React.ReactNode]> = [
-    ["Refresh", `about every ${refresh} minutes`],
+    ["Refresh", "several times a day; check sourceTime in meta.json"],
     ["Window", `${meta?.window.days ?? 7} days${range ? ` (now ${range})` : ""}`],
     ["Reads", "nad.fun on Monad mainnet (chain 143)"],
     ["Publishes", `NunoFeed on Monad testnet (chain ${dep?.chainId ?? 10143})`],
     ["Key", "none required"],
-    ["Rate", "static files on GitHub Pages; cache them and re-fetch after each refresh"],
+    ["Rate", "static files; cache them and re-fetch after each refresh"],
   ];
 
   return (
@@ -171,7 +170,7 @@ function buy(address token) external {
 
       <H2 id="api">JSON API</H2>
       <p className="mt-2 max-w-[70ch] text-[var(--muted)]">
-        Plain files served next to this site and rebuilt every {refresh} minutes. Addresses are lowercase. Select an endpoint to see its URL, examples and a
+        Plain files served next to this site and rebuilt several times a day. Addresses are lowercase. Select an endpoint to see its URL, examples and a
         real sample.
       </p>
       <div className="mt-6">
@@ -273,7 +272,7 @@ function buy(address token) external {
         <ul className="min-w-0 list-disc space-y-1.5 pl-5 text-[var(--muted)]">
           <li>Covers nad.fun tokens launched in about the last week; older tokens drop out of the window.</li>
           <li>
-            Rebuilt every {refresh} minutes; <a className="text-[var(--accent-text)] underline" href={url("api/meta.json")}>meta.json</a> says how fresh the data is.
+            Rebuilt several times a day; <a className="text-[var(--accent-text)] underline" href={url("api/meta.json")}>meta.json</a> says how fresh the data is.
           </li>
           <li>The contracts are on testnet: the numbers are real mainnet data, but don&apos;t secure real funds with them.</li>
           <li>Clusters are a careful best guess from public transactions, not a certainty. Every link carries its proof so you can check it.</li>

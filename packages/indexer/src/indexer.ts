@@ -341,10 +341,14 @@ export async function backfill(ctx: IndexerCtx, from: number, to: number, concur
   return true;
 }
 
-/** Index [from, to] sequentially, advancing the cursor after each chunk (live tail). */
-export async function indexBlocks(ctx: IndexerCtx, from: number, to: number): Promise<RangeStats> {
+/**
+ * Index [from, to] sequentially, advancing the cursor after each chunk (live tail). `shouldStop` is
+ * checked between chunks, so a time-boxed run ends at a cursor the next run resumes from.
+ */
+export async function indexBlocks(ctx: IndexerCtx, from: number, to: number, shouldStop: () => boolean = () => false): Promise<RangeStats> {
   let total = emptyStats();
   for (const [a, b] of chunkRange(from, to, ctx.logsRange)) {
+    if (shouldStop()) break;
     total = addStats(total, await indexRange(ctx, a, b));
     await setCursor(ctx.db, INDEXER_CURSOR, b);
   }

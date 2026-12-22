@@ -32,7 +32,7 @@ export function Home() {
   const orgV = all.reduce((t, r) => t + BigInt(r.organicVolume), 0n);
   const organicBps = rawV ? Number((orgV * 10_000n) / rawV) : 0;
   const tiles: Array<[string, React.ReactNode, string, string]> = [
-    ["Tokens analysed", n(all.length), `${n(meta?.counts.prunedTokens ?? 0)} with too few buyers for full analysis`, "/methodology/#m-1-data-sources"],
+    ["Tokens analysed", n(all.length), `${n(meta?.counts.prunedTokens ?? 0)} older than ${meta?.window.days ?? 7} days, kept as a summary`, "/methodology/#m-1-data-sources"],
     ["Holders, raw → real", <>{n(rawH)} <span className="text-[var(--soft)]">→</span> {n(realH)}</>, "summed over all tokens; each entity counted once", "/methodology/#m-4-metrics-per-token"],
     ["Organic volume share", pct(organicBps), "of all MON traded, by owners who kept their tokens", "/methodology/#m-4-metrics-per-token"],
     ["Largest entity's launches", n(launches), topLauncher ? `entity #${topLauncher.id.slice(2, 8)}, ${topLauncher.size} wallets` : "no clusters detected in this window", topLauncher ? `/cluster/${topLauncher.id}/` : "/methodology/"],
@@ -50,7 +50,7 @@ export function Home() {
       <section aria-labelledby="headline">
         <p className="text-xs font-medium uppercase tracking-wider text-[var(--accent-text)]">The finding</p>
         <h2 id="headline" className="mt-2 max-w-4xl text-xl font-semibold leading-snug tracking-tight sm:text-2xl">
-          {finding ? finding.headline : "Data pending."}
+          {finding ? finding.headline : `${n(all.length)} nad.fun tokens checked, ${n(clusters.length)} wallet groups found among them.`}
         </h2>
         {finding ? (
           <p className="mt-2 text-[var(--muted)]">

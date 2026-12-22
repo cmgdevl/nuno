@@ -1,6 +1,6 @@
 # Nuno static API
 
-Plain JSON files served with the site (Vercel), rebuilt by the scheduled pipeline about every 20 minutes. No key needed; files are static and cacheable.. Addresses are lowercase. Paths are relative to the site root.
+Plain JSON files served with the site (Vercel), rebuilt by the scheduled pipeline several times a day. Check `sourceTime` in `api/meta.json` (time of the last indexed block) before you rely on the numbers; `generatedAt` is only the export time. No key needed; files are static and cacheable.. Addresses are lowercase. Paths are relative to the site root.
 
 | Path | Contents |
 |---|---|

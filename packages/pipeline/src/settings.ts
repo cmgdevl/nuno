@@ -1,5 +1,5 @@
-import type { Address, Hex } from "viem";
 import { budgetFromEnv } from "@nuno/metrics";
+import { publisherFromEnv } from "@nuno/publisher/env";
 import { config } from "@nuno/shared/node";
 import type { TickSettings } from "./tick.js";
 
@@ -22,8 +22,8 @@ function nonNegative(name: string, fallback: number): number {
 
 /** Pipeline settings from env (GitHub Actions secrets/vars or a local .env). Secrets are never logged. */
 export function settingsFromEnv(): TickSettings {
-  const key = process.env.PUBLISHER_PRIVATE_KEY?.trim();
-  const feed = process.env.NUNO_FEED_ADDRESS?.trim();
+  // Falls back to deployments/monad-testnet.json, so an unset NUNO_FEED_ADDRESS cannot stop publishing unnoticed.
+  const pub = publisherFromEnv();
   return {
     logsRange: config.logsRange,
     backfillDays: config.backfillDays,
@@ -31,14 +31,15 @@ export function settingsFromEnv(): TickSettings {
     // low-buyer tokens are the operator's, so pruning them deletes the evidence (user decision 2026-10-11).
     minBuyers: nonNegative("MIN_BUYERS", 0),
     budget: budgetFromEnv(process.env),
-    // ~10 min between runs ≈ 2,000 blocks; 4,000 lets a late run catch up.
-    maxBlocksPerRun: num("TICK_MAX_BLOCKS", 4_000),
+    indexBudgetMs: num("TICK_INDEX_SECONDS", 1_500) * 1000,
+    maxBlocksPerRun: process.env.TICK_MAX_BLOCKS?.trim() ? num("TICK_MAX_BLOCKS", 1) : undefined,
     maxFundingPerRun: num("TICK_MAX_FUNDING", 25),
     fundingConcurrency: num("FUNDING_CONCURRENCY", 6),
-    // Started funding trees run to completion after the deadline, so leave headroom in the 14-min job.
+    // Started funding trees run to completion after the deadline, so leave headroom in the job timeout.
     fundingBudgetMs: num("TICK_FUNDING_SECONDS", 240) * 1000,
     maxPublishPerRun: num("TICK_MAX_PUBLISH", 20),
-    publisher: key && feed ? { rpcUrl: config.testnetRpcUrl, chainId: config.publishChainId, feed: feed as Address, privateKey: key as Hex } : null,
+    publisher: pub.env,
+    publisherOff: pub.env ? undefined : pub.reason,
     nansen: { apiKey: process.env.NANSEN_API_KEY?.trim() || undefined, reserve: num("NANSEN_RESERVE", 3), maxCalls: num("NANSEN_MAX_CALLS_PER_RUN", 5) },
     dbPath: config.localDbPath,
   };

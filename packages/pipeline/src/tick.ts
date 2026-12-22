@@ -5,26 +5,34 @@ import { INDEXER_CURSOR, WINDOW_CURSOR, getCursor, indexBlocks, prune, setCursor
 import { budgetLevel, incrementalRun, type Budget } from "@nuno/metrics";
 import { publishAll, type PublisherEnv } from "@nuno/publisher";
 import { AddressBook, MONAD_SECONDS_PER_BLOCK, RpcClient, getBlockNumber, scalar, sqliteSchema as s, type SqlDb } from "@nuno/shared";
+import { blocksIn, health } from "./health.js";
 import { infrastructure } from "./infra.js";
 import { Nansen, type NansenOptions } from "./nansen.js";
 import { nansenChecks } from "./nansen-checks.js";
 
 /**
- * One pipeline run (`pnpm tick` locally, `tick.yml` every ~10 min on GitHub Actions). Every step
+ * One pipeline run (`pnpm tick` locally, `tick.yml` on GitHub Actions). Every step
  * is bounded and cursor-based, so a run that stops early is continued by the next one.
  * Overlap is prevented by the workflow's concurrency group (`tick`, no cancel-in-progress).
  */
 export const METRICS_CURSOR = "metrics";
 /** Set (block = 1) when the DB file reaches the hard stop: tail stops inserting raw events. */
 export const HARD_STOP_FLAG = "storage:hard_stop";
+/** Blocks behind the chain after the last run, to tell catching up from falling behind. */
+export const BEHIND_CURSOR = "health:behind";
 
 export interface TickSettings {
   logsRange: number;
   backfillDays: number;
   minBuyers: number;
   budget: Budget;
-  /** Max blocks indexed per run (a 10-minute interval is ~2,000 blocks; catch-up spreads over runs). */
-  maxBlocksPerRun: number;
+  /**
+   * Stop indexing after this long. A time limit, not a block limit: GitHub starts scheduled runs hours
+   * apart, and a fixed 8,000 blocks per run left the data two months behind (Oct-Dec 2026).
+   */
+  indexBudgetMs: number;
+  /** Optional cap on blocks per run (tests, debugging). */
+  maxBlocksPerRun?: number;
   /** Max new buyers funding-resolved per run (~60 archive calls each incl. hops). */
   maxFundingPerRun: number;
   /** Parallel funding workers (the resolver shares in-flight lookups). Default 6. */
@@ -34,6 +42,10 @@ export interface TickSettings {
   /** Max snapshots published per run (sequential txs). */
   maxPublishPerRun: number;
   publisher: PublisherEnv | null;
+  /** Why `publisher` is null (reported as a warning). */
+  publisherOff?: string;
+  /** Publish only when the data is at most this many blocks old. Default 1 h. */
+  maxPublishLagBlocks?: number;
   nansen: NansenOptions;
   /** Path of the SQLite file (for the size check); undefined for in-memory tests. */
   dbPath?: string;
@@ -42,14 +54,32 @@ export interface TickSettings {
 export interface TickDeps {
   logsRpc: RpcClient;
   archiveRpc: RpcClient;
+  /** Keeps a copy of the dataset before `reanchor` drops it from the live window. */
+  archive?: () => Promise<void>;
 }
 
 const SAFE_LAG = 10;
 const log = (msg: string) => console.log(msg);
 
+/**
+ * After an outage longer than the window, restart the window at the chain head instead of replaying
+ * months of blocks. The gap is never indexed, so every token launched before the new start is pruned:
+ * its later transfers are unknown and its balances would be wrong. Entities and funding are kept.
+ */
+export async function reanchor(db: SqlDb, cfg: Pick<TickSettings, "backfillDays" | "minBuyers">, tip: number, archive?: () => Promise<void>) {
+  const start = Math.max(1, tip - blocksIn(cfg.backfillDays * 24));
+  await archive?.();
+  const pruned = await prune(db, { head: start, windowStartBlock: start, minBuyers: cfg.minBuyers, nowMs: Date.now() });
+  await setCursor(db, WINDOW_CURSOR, start);
+  await setCursor(db, INDEXER_CURSOR, start - 1);
+  // updatedAt marks which resolved wallets the metrics have seen: move the block only.
+  await db.update(s.cursors).set({ block: start - 1 }).where(eq(s.cursors.name, METRICS_CURSOR));
+  return { start, prunedTokens: pruned.prunedTokens };
+}
+
 export async function tick(db: SqlDb, cfg: TickSettings, deps: TickDeps): Promise<Record<string, unknown>> {
   const book = new AddressBook(db);
-  const { logsRpc, archiveRpc } = deps;
+  const { logsRpc, archiveRpc, archive } = deps;
   const out: Record<string, unknown> = {};
   // Per-step wall time (ms), so slow steps show up in the Actions log.
   const timings: Record<string, number> = {};
@@ -79,12 +109,28 @@ export async function tick(db: SqlDb, cfg: TickSettings, deps: TickDeps): Promis
   let head = cursor;
   if (!hardStop) {
     const tip = (await getBlockNumber(logsRpc)) - SAFE_LAG;
-    const to = Math.min(tip, cursor + cfg.maxBlocksPerRun);
-    if (to > cursor) {
-      out.indexed = await indexBlocks({ db, book, logsRpc, logsRange: cfg.logsRange, log }, cursor + 1, to);
-      head = to;
+    if (tip - head > blocksIn(cfg.backfillDays * 24)) {
+      const r = await reanchor(db, cfg, tip, archive);
+      log(`[tick] ${tip - head} blocks behind, more than the ${cfg.backfillDays}-day window: window restarted at ${r.start}`);
+      out.reanchored = { from: head, ...r };
+      head = r.start - 1;
     }
-    out.behindBlocks = Math.max(0, tip - head);
+    const to = Math.min(tip, head + (cfg.maxBlocksPerRun ?? Infinity));
+    if (to > head) {
+      const deadline = Date.now() + cfg.indexBudgetMs;
+      const from = head;
+      try {
+        out.indexed = await indexBlocks({ db, book, logsRpc, logsRange: cfg.logsRange, log }, from + 1, to, () => Date.now() >= deadline);
+      } catch (err) {
+        // The cursor marks complete chunks only. Keep what this run indexed instead of losing up to 25 min of work.
+        if (((await getCursor(db, INDEXER_CURSOR)) ?? from) === from) throw err;
+        out.indexError = (err as Error).message.slice(0, 300);
+        log(`[tick] indexing stopped early: ${out.indexError as string}`);
+      }
+      head = (await getCursor(db, INDEXER_CURSOR)) ?? from;
+    }
+    // Asked again: the chain moves on while a long run indexes.
+    out.behindBlocks = Math.max(0, (await getBlockNumber(logsRpc)) - SAFE_LAG - head);
   } else out.hardStop = true;
 
   step("index");
@@ -132,7 +178,11 @@ export async function tick(db: SqlDb, cfg: TickSettings, deps: TickDeps): Promis
 
   step("metrics");
   // 5. Publish changed snapshots (bounded; the publisher's policy decides per token).
-  if (cfg.publisher) {
+  const lag = out.behindBlocks as number | undefined;
+  if (cfg.publisher && (lag === undefined || lag > (cfg.maxPublishLagBlocks ?? blocksIn(1)))) {
+    // The contract stamps publishedAt itself, so old numbers would look fresh to its readers.
+    out.publishSkipped = lag === undefined ? "indexing did not run" : `${lag} blocks behind`;
+  } else if (cfg.publisher) {
     const results = await publishAll({ db, book, ...cfg.publisher, log, maxPublishes: cfg.maxPublishPerRun });
     out.published = results.filter((r) => r.txHash).length;
     out.publishFailed = results.filter((r) => r.error).length;
@@ -142,6 +192,16 @@ export async function tick(db: SqlDb, cfg: TickSettings, deps: TickDeps): Promis
   // 6. Record size, row counts and Nansen credits for this run.
   out.storage = await recordStorage(db, cfg, nansen.spent);
   step("record");
+  out.health = health({
+    behindBlocks: lag,
+    // A restarted window has no comparable earlier lag: judge it from its own starting gap.
+    previousBehind: out.reanchored ? blocksIn(cfg.backfillDays * 24) : await getCursor(db, BEHIND_CURSOR),
+    hardStop,
+    indexError: out.indexError as string | undefined,
+    publisherOff: cfg.publisher ? undefined : cfg.publisherOff,
+    publishFailed: out.publishFailed as number | undefined,
+  });
+  if (lag !== undefined) await setCursor(db, BEHIND_CURSOR, lag);
   return out;
 }
 

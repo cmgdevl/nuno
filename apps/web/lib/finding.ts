@@ -29,6 +29,7 @@ export function computeFinding(meta: Meta, tokens: Token[], clusters: Cluster[])
   if (!group || tokens.length === 0) return null;
   const inWindow = new Set(tokens.map((t) => t.address));
   const launched = group.createdTokens.filter((t) => inWindow.has(t)).length;
+  if (launched === 0) return null; // the group is known from an earlier window but inactive in this one
   const seeded = group.members.length === payout.size && group.members.every((m) => payout.has(m));
   const range = meta.window.startTime && meta.window.endTime ? `from ${dateRange(meta.window.startTime, meta.window.endTime)}` : "in the last week";
   const grouped = new Set(clusters.flatMap((c) => c.members));
@@ -37,7 +38,7 @@ export function computeFinding(meta: Meta, tokens: Token[], clusters: Cluster[])
     headline: seeded
       ? `One group of ${group.members.length} wallets, seeded by a single private wallet in 17 seconds, launched ${launched} of the ${tokens.length} nad.fun tokens ${range}.`
       : `One group of ${group.members.length} wallets launched ${launched} of the ${tokens.length} nad.fun tokens ${range}.`,
-    sub: `Across the week, ${pct}% of launches came from wallets in a group.`,
+    sub: `In this window, ${pct}% of launches came from wallets in a group.`,
     seeded,
   };
 }

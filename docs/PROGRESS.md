@@ -293,3 +293,12 @@ Approved public wording: "Every nad.fun launch from Oct 2–9, 2026 came from 10
 - **Labels:** "Many / Some / No linked wallets found" (user-approved wording); cut-offs are ours and untested against hand-labelled tokens, stated on the site.
 - **Brief items not done (need new export data):** round-trip share column; per-cluster supply shares and curve balance in the composition bar; raw top-10 and raw creator-linked supply; graph node size by balance and the top-50-holders view; infrastructure marking in funding trails; Lighthouse run (no Lighthouse here).
 - **Contrast (existing palette, not changed):** `--soft` text 2.4:1 (light) / 2.8:1 (dark) fails AA; `--flag` 3.9:1 and `--organic` 3.2:1 as small text in light mode fail AA (large text only).
+
+## 2026-12-22: pipeline outage fixed
+
+- **What was wrong:** each run indexed at most 8,000 blocks and GitHub started 1-8 runs a day, against about 286,000 new blocks a day. The data fell 62 days behind while runs stayed green. Snapshots had stopped on 2026-10-13 because `NUNO_FEED_ADDRESS` was unset, and Vercel deploys have failed since 2026-12-13 (token rejected).
+- **Runs are now limited by time, not blocks** (`TICK_INDEX_SECONDS`, default 25 min; job timeout 60 min). An RPC failure part-way keeps the blocks already indexed.
+- **Window restart:** when the gap is longer than `BACKFILL_DAYS`, the window restarts at the chain head. The old dataset is copied to `data/contrast.sqlite` first and served as the historical set.
+- **Publishing** falls back to `deployments/monad-testnet.json`, and is skipped while the data is more than 1 h behind.
+- **Health step:** the run fails when the data is over 6 h old and not catching up, or snapshots fail. The site shows the age of the data, not of the build.
+- **Measured on mainnet:** a 40 s indexing budget covered about 36,000 blocks.

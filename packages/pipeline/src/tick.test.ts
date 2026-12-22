@@ -6,6 +6,7 @@ import { fullRun } from "@nuno/metrics/store";
 import { AddressBook, NADFUN_MAINNET, curveEventsAbi, erc20TransferAbi, sqliteSchema as s, txBytes, type RpcClient, type RpcLog } from "@nuno/shared";
 import { openLocal } from "@nuno/shared/node";
 import { DEFAULT_BUDGET } from "@nuno/metrics";
+import { blocksIn } from "./health.js";
 import { METRICS_CURSOR, tick, type TickSettings } from "./tick.js";
 
 // Hand-built test fixtures (not real chain data): an operator (funder F, creators C1/C2) and a
@@ -24,7 +25,7 @@ const cfg: TickSettings = {
   backfillDays: 7,
   minBuyers: 20,
   budget: DEFAULT_BUDGET,
-  maxBlocksPerRun: 2_000,
+  indexBudgetMs: 60_000,
   maxFundingPerRun: 5,
   maxPublishPerRun: 10,
   publisher: null,
@@ -163,6 +164,74 @@ describe("tick regressions from code review", () => {
     const members = new Set((await db.select().from(s.entityMembers)).map((m) => m.wallet));
     expect(members.has(await book.id(F))).toBe(false);
     expect(members.has(await book.id(H))).toBe(false);
+    close();
+  });
+});
+
+describe("staying current with the chain", () => {
+  /** The fake chain with its head moved to `head`. */
+  const chainAt = (head: number) => ({ call: async (m: string, p: unknown[]) => (m === "eth_blockNumber" ? hex(head) : (fake as unknown as { call(m: string, p: unknown[]): Promise<unknown> }).call(m, p)) }) as unknown as RpcClient;
+  // A window of ~2,861 blocks, so an "outage" fits in a test.
+  const short: TickSettings = { ...cfg, minBuyers: 0, backfillDays: 0.01 };
+  const WINDOW = blocksIn(0.01 * 24);
+
+  it("restarts the window at the head after an outage longer than the window", async () => {
+    const { db, book, close } = await seeded();
+    const head = START + WINDOW * 5;
+    const entitiesBefore = await db.select().from(s.entityMembers);
+    let archived = 0;
+    const rpc = chainAt(head);
+    const out = await tick(db, short, { logsRpc: rpc, archiveRpc: rpc, archive: async () => void archived++ });
+
+    const start = head - 10 - WINDOW;
+    expect(archived).toBe(1);
+    expect(out.reanchored).toMatchObject({ from: START, start, prunedTokens: 2 });
+    expect(await getCursor(db, "indexer:window_start")).toBe(start);
+    expect(await getCursor(db, "indexer")).toBe(head - 10);
+    expect(out.behindBlocks).toBe(0);
+    // Tokens with an unindexed gap in their history must not keep reporting balances as current.
+    const [t] = await db.select().from(s.tokens).where(eq(s.tokens.id, await book.id(T1)));
+    expect(t!.pruned).toBe(1);
+    expect(await db.select().from(s.entityMembers)).toEqual(entitiesBefore);
+    close();
+  });
+
+  it("does not restart the window for a shorter gap", async () => {
+    const { db, close } = await seeded();
+    const rpc = chainAt(START + WINDOW);
+    const out = await tick(db, short, { logsRpc: rpc, archiveRpc: rpc, archive: async () => { throw new Error("must not archive"); } });
+    expect(out.reanchored).toBeUndefined();
+    expect(out.behindBlocks).toBe(0);
+    close();
+  });
+
+  it("stops indexing at the time budget, resumes from there, and publishes nothing while behind", async () => {
+    const { db, close } = await seeded();
+    const rpc = chainAt(START + WINDOW);
+    // Unreachable feed: publishing while behind would fail the test.
+    const publisher = { rpcUrl: "http://127.0.0.1:1", chainId: 1, feed: a(1), privateKey: tx(1) } as unknown as TickSettings["publisher"];
+    const out = await tick(db, { ...short, indexBudgetMs: 0, maxPublishLagBlocks: 10, publisher }, { logsRpc: rpc, archiveRpc: rpc });
+    expect(await getCursor(db, "indexer")).toBe(START);
+    expect(out.behindBlocks).toBe(WINDOW - 10);
+    expect(out.publishSkipped).toContain("blocks behind");
+    expect(out.publishFailed).toBeUndefined();
+    const next = await tick(db, short, { logsRpc: rpc, archiveRpc: rpc });
+    expect(next.behindBlocks).toBe(0);
+    close();
+  });
+
+  it("keeps the blocks indexed before an RPC failure", async () => {
+    const { db, close } = await seeded();
+    const ok = chainAt(START + WINDOW);
+    let logs = 0;
+    const flaky = { call: async (m: string, p: unknown[]) => { if (m === "eth_getLogs" && ++logs > 6) throw new Error("rpc down"); return ok.call(m, p); } } as unknown as RpcClient;
+    const out = await tick(db, short, { logsRpc: flaky, archiveRpc: ok });
+    expect(out.indexError).toContain("rpc down");
+    const at = (await getCursor(db, "indexer"))!;
+    expect(at).toBeGreaterThan(START);
+    expect(at).toBeLessThan(START + WINDOW - 10);
+    // No progress at all is still a hard failure.
+    await expect(tick(db, short, { logsRpc: flaky, archiveRpc: ok })).rejects.toThrow("rpc down");
     close();
   });
 });

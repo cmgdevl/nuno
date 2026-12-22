@@ -96,13 +96,11 @@ function Freshness() {
   const meta = api.meta("live");
   if (!meta) return null;
   const range = meta.window.startTime && meta.window.endTime ? dateRange(meta.window.startTime, meta.window.endTime) : null;
-  const refresh = (meta as { refreshIntervalMinutes?: number }).refreshIntervalMinutes ?? 15;
   return (
     <FreshnessBar
       sourceBlock={meta.sourceBlock}
-      generatedAt={meta.generatedAt}
+      sourceTime={meta.sourceTime ?? null}
       window={range}
-      refreshMinutes={refresh}
       contrastLabel={hasDataset("contrast") ? (api.meta("contrast")?.label ?? "historical week") : null}
     />
   );

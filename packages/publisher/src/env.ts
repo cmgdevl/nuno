@@ -8,13 +8,13 @@ import type { PublisherEnv } from "./publisher.js";
 const DEPLOYMENTS = resolve(import.meta.dirname, "../../../deployments/monad-testnet.json");
 
 /**
- * Publisher settings from env (single source for the local CLI). Returns null, with the reason,
+ * Publisher settings from env (single source for the local CLI and the tick). Returns null, with the reason,
  * when publishing is not configured.
  */
 export function publisherFromEnv(): { env: PublisherEnv } | { env: null; reason: string } {
-  const privateKey = process.env.PUBLISHER_PRIVATE_KEY as Hex | undefined;
+  const privateKey = process.env.PUBLISHER_PRIVATE_KEY?.trim() as Hex | undefined;
   if (!privateKey) return { env: null, reason: "PUBLISHER_PRIVATE_KEY is not set" };
-  let feed = process.env.NUNO_FEED_ADDRESS as Address | undefined;
+  let feed = process.env.NUNO_FEED_ADDRESS?.trim() as Address | undefined;
   if (!feed && existsSync(DEPLOYMENTS)) feed = (JSON.parse(readFileSync(DEPLOYMENTS, "utf8")) as { NunoFeed: Address }).NunoFeed;
   if (!feed) return { env: null, reason: "no NUNO_FEED_ADDRESS and no deployments/monad-testnet.json (run pnpm deploy:contracts)" };
   return { env: { rpcUrl: config.testnetRpcUrl, chainId: config.publishChainId, feed, privateKey } };

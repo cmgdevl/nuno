@@ -27,6 +27,8 @@ function Tiles({ tokens, largest }: { tokens: Token[]; largest: Cluster | null }
   const gap = [...withM].sort((a, b) => b.metrics!.rawHolders - b.metrics!.realHolders - (a.metrics!.rawHolders - a.metrics!.realHolders))[0];
   const byVol = [...withM].filter((t) => t.metrics!.rawVolume !== "0").sort((a, b) => monNum(b.metrics!.rawVolume) - monNum(a.metrics!.rawVolume)).slice(0, 6);
   const maxVol = byVol.length ? monNum(byVol[0]!.metrics!.rawVolume) : 1;
+  const inWindow = new Set(tokens.map((t) => t.address));
+  const launched = largest?.createdTokens.filter((t) => inWindow.has(t)).length ?? 0;
   if (!gap && !byVol.length && !largest) return null;
   return (
     <section className="grid w-full gap-4 px-4 pb-14 md:grid-cols-3">
@@ -70,7 +72,7 @@ function Tiles({ tokens, largest }: { tokens: Token[]; largest: Cluster | null }
           <p className="text-sm text-[var(--muted)]">Biggest group found</p>
           <p className="mt-3 text-4xl font-medium tracking-tight">{largest.size} <span className="text-lg text-[var(--muted)]">wallets, one owner</span></p>
           <p className="mt-1 text-sm text-[var(--muted)]">
-            {largest.createdTokens.length ? `launched ${n(largest.createdTokens.length)} of the ${n(tokens.length)} tokens checked` : "trading across the tokens checked"}
+            {launched ? `launched ${n(launched)} of the ${n(tokens.length)} tokens checked` : "trading across the tokens checked"}
           </p>
           <div className="mt-4 flex -space-x-2" aria-hidden="true">
             {largest.members.slice(0, 10).map((m, i) => (

@@ -1,4 +1,5 @@
-# Every 20 minutes (Vercel Hobby allows about 100 deployments a day): restore the DB from the `data` branch, run one bounded pipeline tick
+# Scheduled every 20 minutes; GitHub starts far fewer runs (1-8 a day, Oct-Dec 2026), so each run indexes
+# until the chain head or its time budget. Restore the DB from the `data` branch, run one pipeline tick
 # (index → funding → cluster/metrics → testnet snapshots → Nansen hub checks), save the DB,
 # export the static API, build the static site and deploy it to Vercel (Hobby). The backend (pipeline,
 # DB on the `data` branch, testnet snapshots) stays on GitHub Actions. $0 hosting.
@@ -19,7 +20,8 @@ concurrency:
 jobs:
   tick:
     runs-on: ubuntu-latest
-    timeout-minutes: 14
+    # Indexing (25 min) + funding (10 min) budgets, the metrics run, build and deploy.
+    timeout-minutes: 60
     env:
       MONAD_MAINNET_RPC_URL: ${{ vars.MONAD_MAINNET_RPC_URL || 'https://rpc1.monad.xyz' }}
       MONAD_MAINNET_LOGS_RPC_URLS: ${{ vars.MONAD_MAINNET_LOGS_RPC_URLS || 'https://rpc1.monad.xyz,https://rpc-mainnet.monadinfra.com,https://rpc.monad.xyz' }}
@@ -28,15 +30,15 @@ jobs:
       MONAD_MAINNET_ARCHIVE_RPC_URLS: ${{ vars.MONAD_MAINNET_ARCHIVE_RPC_URLS || 'https://rpc1.monad.xyz,https://rpc-mainnet.monadinfra.com,https://rpc2.monad.xyz' }}
       ARCHIVE_RPC_CONCURRENCY: ${{ vars.ARCHIVE_RPC_CONCURRENCY || '12' }}
       FUNDING_CONCURRENCY: ${{ vars.FUNDING_CONCURRENCY || '8' }}
-      TICK_FUNDING_SECONDS: ${{ vars.TICK_FUNDING_SECONDS || '240' }}
+      TICK_FUNDING_SECONDS: ${{ vars.TICK_FUNDING_SECONDS || '600' }}
       MONAD_TESTNET_RPC_URL: ${{ vars.MONAD_TESTNET_RPC_URL || 'https://testnet-rpc.monad.xyz' }}
       NUNO_FEED_ADDRESS: ${{ vars.NUNO_FEED_ADDRESS }}
-      PUBLISHER_PRIVATE_KEY: ${{ secrets.PUBLISHER_PRIVATE_KEY }}
-      NANSEN_API_KEY: ${{ secrets.NANSEN_API_KEY }}
       MIN_BUYERS: ${{ vars.MIN_BUYERS || '0' }}
-      TICK_MAX_BLOCKS: ${{ vars.TICK_MAX_BLOCKS || '8000' }}
+      TICK_INDEX_SECONDS: ${{ vars.TICK_INDEX_SECONDS || '1500' }}
+      TICK_MAX_FUNDING: ${{ vars.TICK_MAX_FUNDING || '400' }}
       BACKFILL_DAYS: ${{ vars.BACKFILL_DAYS || '7' }}
-      CONTRAST_LABEL: ${{ vars.CONTRAST_LABEL }}
+      # Label of data/contrast.sqlite: the dataset archived when the window was restarted.
+      CONTRAST_LABEL: ${{ vars.CONTRAST_LABEL || 'Oct 4–20, 2026' }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -49,6 +51,10 @@ jobs:
         run: scripts/data-pull.sh
       - name: Tick
         id: tick
+        # Only this step gets the keys: not the install, build or deploy steps.
+        env:
+          PUBLISHER_PRIVATE_KEY: ${{ secrets.PUBLISHER_PRIVATE_KEY }}
+          NANSEN_API_KEY: ${{ secrets.NANSEN_API_KEY }}
         run: |
           if [ ! -f data/nuno.sqlite ]; then echo "No DB on the data branch: run the backfill locally and scripts/data-push.sh first"; exit 1; fi
           pnpm tick
@@ -80,3 +86,11 @@ jobs:
         run: |
           if [ -z "$VERCEL_TOKEN" ]; then echo "VERCEL_TOKEN not set: skipping deploy"; exit 0; fi
           npx -y vercel@63.1.2 deploy apps/web/out --prod --yes --archive=tgz --token "$VERCEL_TOKEN"
+      # Last, so the site still updates: a run that finished but left the data stale or unpublished goes red.
+      - name: Health
+        if: always() && steps.tick.outputs.problems != ''
+        env:
+          PROBLEMS: ${{ steps.tick.outputs.problems }}
+        run: |
+          echo "::error::$PROBLEMS"
+          exit 1

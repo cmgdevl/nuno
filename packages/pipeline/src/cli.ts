@@ -1,5 +1,5 @@
 import { execSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { sql } from "drizzle-orm";
 import { pendingBuyers, resolveFundingTree, type RecentState } from "@nuno/funding";
@@ -125,7 +125,15 @@ async function main() {
       output("next_cursor", JSON.stringify({ curve: await getCursor(db, CURVE_CURSOR), tokens: await getCursor(db, TOKEN_CURSOR), target }));
     } else if (cmd === "tick") {
       const started = Date.now();
-      const out = await tick(db, cfg, rpcs());
+      // Before a window restart, today's dataset becomes the site's historical set (kept if one exists).
+      const archive = async () => {
+        const path = resolve(ROOT_DIR, "data/contrast.sqlite");
+        if (existsSync(path)) return console.log(`[tick] ${path} exists: not overwritten`);
+        checkpointWal();
+        copyFileSync(config.localDbPath, path);
+        console.log(`[tick] dataset archived to ${path}`);
+      };
+      const out = await tick(db, cfg, { ...rpcs(), archive });
       // Daily prune (+ VACUUM) inside the tick, once per 24 h.
       const lastPrune = (await getCursor(db, LAST_PRUNE_AT)) ?? 0;
       if (Date.now() - lastPrune >= 24 * HOUR) {
@@ -137,13 +145,17 @@ async function main() {
       // Anti-bloat: commit the data branch only on real activity, or hourly so cursors keep moving.
       const idx = out.indexed as { trades?: number; creates?: number; transfers?: number; swaps?: number } | undefined;
       const activity =
-        !!idx && (idx.trades || idx.creates || idx.transfers || idx.swaps) ? true : Boolean(out.funded) || Boolean(out.published) || Boolean(out.prune) || Boolean((out.nansen as { creditsSpent?: number }).creditsSpent);
+        !!idx && (idx.trades || idx.creates || idx.transfers || idx.swaps) ? true : Boolean(out.funded) || Boolean(out.published) || Boolean(out.prune) || Boolean(out.reanchored) || Boolean(out.indexError) || Boolean((out.nansen as { creditsSpent?: number }).creditsSpent);
       const lastCommit = (await getCursor(db, DATA_COMMITTED_AT)) ?? 0;
       const commit = activity || Date.now() - lastCommit >= HOUR;
       if (commit) await setCursor(db, DATA_COMMITTED_AT, Date.now());
       checkpointWal();
       console.log(JSON.stringify({ cmd, ms: Date.now() - started, ...out }));
       output("commit", commit ? "true" : "false");
+      const h = out.health as { errors: string[]; warnings: string[] } | undefined;
+      for (const w of h?.warnings ?? []) console.log(`::warning::${w}`);
+      for (const e of h?.errors ?? []) console.log(`::error::${e}`);
+      output("problems", (h?.errors ?? []).join("; "));
     } else if (cmd === "recluster") {
       const sourceBlock = await getCursor(db, INDEXER_CURSOR);
       if (sourceBlock === null) throw new Error("no indexer cursor: run the backfill first");
