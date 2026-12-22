@@ -1,12 +1,14 @@
-# Nuno
+# Nuno: count people, not wallets
 
-**Count people, not wallets.**
+One operator can look like a hundred holders. Nuno groups linked wallets behind nad.fun tokens on Monad into real entities and publishes honest holder counts and organic volume, through an open API and an on-chain feed, with public proof for every link.
 
-One operator can look like a hundred holders. Nuno groups linked wallets into real entities and publishes the corrected numbers, through an open API and on-chain on Monad, with public proof for every link.
+**[Live site](https://nuno-eight.vercel.app)** · [Setup](#setup) · Built for Monad Metropolis (Oct 2026)
+
+- **Stack:** TypeScript monorepo, viem, Drizzle and SQLite, Next.js static export, Solidity and Foundry, GitHub Actions and Vercel
 
 A wallet cluster is a group of wallets run by one person, often used to make a new token look more popular than it is. Nuno detects these clusters behind [nad.fun](https://nad.fun) tokens on Monad and publishes cluster-adjusted metrics (real holders, real concentration, organic volume) through a static JSON API and an on-chain feed contract that other apps and contracts can read.
 
-> Status: under active development for Monad Metropolis (Track 04). See [`docs/PROGRESS.md`](docs/PROGRESS.md).
+> Status: submitted to Monad Metropolis (Track 04), Oct 2026. Data refreshes every 20 minutes. See [`docs/PROGRESS.md`](docs/PROGRESS.md).
 
 ## Problem and intended user
 
