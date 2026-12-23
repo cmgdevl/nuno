@@ -119,7 +119,7 @@ function FindingBand({ finding }: { finding: Finding }) {
 
 function How({ tokens }: { tokens: Token[] }) {
   const steps: Array<[string, string]> = [
-    ["Watch every launch", "Nuno follows every new token on nad.fun, and every buy, sell and transfer of it, straight from the public Monad blockchain."],
+    ["Watch every launch", "For the study window, Nuno read every new token on nad.fun, and every buy, sell and transfer of it, straight from the public Monad blockchain."],
     [
       "Follow the money",
       "For each buyer, it looks at where their money came from. Fresh wallets topped up by the same source at the same time, or that buy and sell at the exact same moment, are usually run by one person.",

@@ -8,7 +8,15 @@ One operator can look like a hundred holders. Nuno groups linked wallets behind 
 
 A wallet cluster is a group of wallets run by one person, often used to make a new token look more popular than it is. Nuno detects these clusters behind [nad.fun](https://nad.fun) tokens on Monad and publishes cluster-adjusted metrics (real holders, real concentration, organic volume) through a static JSON API and an on-chain feed contract that other apps and contracts can read.
 
-> Status: submitted to Monad Metropolis (Track 04), Oct 2026. Data refreshes every 20 minutes. See [`docs/PROGRESS.md`](docs/PROGRESS.md).
+> **Status: finished case study.** Built for Monad Metropolis (Track 04) in October 2026. The data covers nad.fun tokens launched Oct 4–20, 2026 and is no longer updated.
+
+## What it found
+
+**One group of 10 wallets launched 165 of the 556 nad.fun tokens in the study window.** A single private wallet had funded all 10 within 17 seconds. About 70% of all launches came from wallets in a group.
+
+A later audit re-ran these numbers under stricter rules. Using funding evidence only, the 165 is unchanged and the 70% becomes 69%. The total number of groups is much less certain: 333 as published, 114 without links that rest on a single token transfer. See [Limitations](docs/METHODOLOGY.md#7-limitations-and-known-false-positive-cases).
+
+**Why it stopped:** by mid-December nad.fun had fallen to about one launch a day, from about 35 a day in October. The pipeline still works and can be [restarted](#running-it-again).
 
 ## Problem and intended user
 
@@ -41,10 +49,11 @@ Monad mainnet (read-only)
                           OrganicGate.sol (example consumer)
 ```
 
-**Live: [nuno-eight.vercel.app](https://nuno-eight.vercel.app).** Hosting is $0: the backend runs on GitHub Actions and the static site and JSON API are served by Vercel (Hobby). There is no server and no hosted database.
+**Site: [nuno-eight.vercel.app](https://nuno-eight.vercel.app).** Hosting is $0: the backend ran on GitHub Actions and the static site and JSON API are served by Vercel (Hobby). There is no server and no hosted database.
 
 - The heavy one-time job (the window backfill, funding resolution, first full clustering) runs locally into one SQLite file. The file is gzipped and kept on the `data` branch as a single, force-pushed commit, so the repo does not grow with every run.
-- [`.github/workflows/tick.yml`](.github/workflows/tick.yml) is scheduled every 20 minutes (GitHub starts far fewer runs in practice, often hours apart): restore the DB → one time-boxed tick (tail new blocks until the head or the time budget, resolve funding for new buyers, incremental entity + metrics update, publish changed snapshots to NunoFeed on testnet, Nansen hub-funder checks within the free-plan budget, daily prune) → save the DB → export the static API → build the site → deploy to Vercel (one archive upload, so the free plan's file and deployment limits hold).
+- [`.github/workflows/tick.yml`](.github/workflows/tick.yml) is the live pipeline, paused since 2026-12-23. Each run: restore the DB → one time-boxed tick (tail new blocks until the head or the time budget, resolve funding for new buyers, incremental entity + metrics update, publish changed snapshots to NunoFeed on testnet, Nansen hub-funder checks within the free-plan budget, daily prune) → save the DB → export the static API → build the site → deploy to Vercel (one archive upload, so the free plan's file and deployment limits hold).
+- [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) publishes the finished study: it exports the stored dataset unchanged, builds the site and deploys it. Run it by hand.
 - Every step is bounded and resumable by cursor; a run never assumes it finishes everything.
 
 Storage is budgeted (target 40 MB, alarm 70 MB, hard stop 90 MB). Addresses are stored once in a dictionary and referenced by integer ids, and hashes are stored as bytes. **Measured: the 7-day window is ~0.3 MB.**
@@ -118,7 +127,11 @@ cp -r site/api apps/web/out/api && npx serve apps/web/out
 2. `scripts/data-push.sh backfill` uploads the local DB to the `data` branch.
 3. `npx vercel@63.1.2 login` (in a normal terminal), then `SITE_URL=<your Vercel URL> scripts/vercel-deploy.sh`: creates the Vercel project `nuno`, deploys, and prints `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`.
 4. Settings → Secrets and variables → Actions: secrets `PUBLISHER_PRIVATE_KEY`, (optional) `NANSEN_API_KEY`, `VERCEL_TOKEN` (vercel.com/account/tokens), `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`; variable `SITE_URL` (`NUNO_FEED_ADDRESS` is optional: the default is `deployments/monad-testnet.json`). RPC URLs have working public defaults in `tick.yml` and can be overridden with variables of the same name.
-5. Actions → **tick** → Run workflow. After that it runs on the schedule; without `VERCEL_TOKEN` the run skips the deploy step. A run fails at its last step, **Health**, when the data is more than 6 h old and not catching up, or when snapshots fail to publish.
+5. Actions → **deploy** → Run workflow publishes the stored dataset as a finished study.
+
+### Running it again
+
+Restore the `schedule` block in `tick.yml` and enable the **tick** workflow. The first run restarts the 7-day window at the chain head and keeps the October dataset under `/contrast`. The site copy describes a finished study and needs updating too. A run fails at its last step, **Health**, when the data is more than 6 h old and not catching up, or when snapshots fail to publish.
 
 **Checks:** `pnpm test && pnpm typecheck && pnpm lint`.
 
@@ -126,7 +139,7 @@ Public Monad RPCs differ in what they serve (log ranges, archive state, debug tr
 
 ## Static API
 
-Plain JSON files, regenerated every tick and served from Vercel under `/api/` (CORS open):
+Plain JSON files, served from Vercel under `/api/` (CORS open):
 
 | File | Returns |
 |---|---|

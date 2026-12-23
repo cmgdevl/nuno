@@ -122,6 +122,13 @@ Nothing is published while the indexed data is more than an hour behind the chai
 
 ## 7. Limitations and known false-positive cases
 
+The first four were found in an audit after the study ended (December 2026). The published numbers were not changed; the effect of each is given here.
+
+- **One token transfer is enough to link two wallets.** Anyone can send tokens to a stranger, so some groups may be wrong, and a wallet could be linked on purpose by someone else. Without links that rest on a single transfer, the 333 groups fall to 114. The main finding does not depend on them: with funding evidence only, the same 10 wallets still launched 165 of the 556 tokens, and 69% of launches (instead of 70%) came from wallets in a group.
+- **Independent traders can be merged** when they trade in the same block twice, for example two fast bots.
+- **The rules can be avoided.** An operator who funds more than 50 wallets with large or varied amounts is treated as a service, and those wallets are not linked.
+- **Some evidence was not kept.** Trades and transfers were deleted for tokens older than 7 days, so their evidence JSON is not served. This includes all 20 tokens published on-chain: their `evidenceRoot` can no longer be recomputed from the API. For some other tokens the served evidence is newer than the stored root.
+
 - **Not every inbound transfer.** Nuno stores the first funding plus deposits that raised the net balance, at most 5 per wallet. A deposit that was spent again before the wallet's first buy (so the balance never rose past it) can be missed, and so can small deposits under 1 MON.
 - **Native MON only.** Funding via WMON or other ERC-20s is not yet followed.
 - **EIP-7702 accounts.** A delegated EOA can move funds without raising its nonce, which breaks the monotonicity assumption in section 2. Such wallets may resolve to a later block, or to a block with no inbound value; the latter is stored as "no inbound value frame".

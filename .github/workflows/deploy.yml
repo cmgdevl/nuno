@@ -1,0 +1,47 @@
+# Publishes the finished case study: export the stored dataset as it is, build the site, deploy to Vercel.
+# Reads the `data` branch only. No indexing, no on-chain publishing, no changes to the data.
+name: deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MONAD_MAINNET_RPC_URL: ${{ vars.MONAD_MAINNET_RPC_URL || 'https://rpc1.monad.xyz' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Restore DB
+        run: scripts/data-pull.sh
+      - name: Export static API
+        env:
+          EXPORT_FROZEN: "1"
+        run: |
+          if [ ! -f data/nuno.sqlite ]; then echo "::error::No DB on the data branch"; exit 1; fi
+          pnpm export:static
+      - name: Build site
+        env:
+          NEXT_PUBLIC_SITE_URL: ${{ vars.SITE_URL || 'https://nuno-eight.vercel.app' }}
+        run: |
+          pnpm web:build
+          cp -r site/api apps/web/out/api
+          cp apps/web/vercel.json apps/web/out/vercel.json
+      - name: Deploy to Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then echo "::error::VERCEL_TOKEN is not set"; exit 1; fi
+          npx -y vercel@63.1.2 deploy apps/web/out --prod --yes --archive=tgz --token "$VERCEL_TOKEN"

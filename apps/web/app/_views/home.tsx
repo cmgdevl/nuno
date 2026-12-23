@@ -15,6 +15,9 @@ const STEPS: Array<[string, string]> = [
   ["Publish", "Real holder counts and organic volume, served as an open API and written on-chain to NunoFeed on Monad."],
 ];
 
+/** The limitations section of docs/METHODOLOGY.md, rendered at /methodology. */
+const LIMITS = "/methodology/#m-7-limitations-and-known-false-positive-cases";
+
 /** Home: one verified headline from the export, four stat tiles, then the screener. */
 export function Home() {
   const meta = api.meta("live");
@@ -47,6 +50,12 @@ export function Home() {
           <Link href="/developers/" className="rounded-md border border-[var(--line)] px-5 py-2.5 font-medium hover:border-[var(--accent)] hover:text-[var(--accent-text)]">Use the API</Link>
         </div>
       </section>
+      {meta?.frozen ? (
+        <p className="mb-8 max-w-3xl rounded-md border border-[var(--line)] bg-[var(--surface)] p-4 text-sm text-[var(--muted)]">
+          <strong className="font-medium text-[var(--text)]">This is a finished case study.</strong> Nuno was built for the Monad Metropolis hackathon in October 2026. The
+          data stops there, and the numbers below no longer change. Read <Link href={LIMITS} className="text-[var(--accent-text)] underline">what the study can and cannot show</Link>.
+        </p>
+      ) : null}
       <section aria-labelledby="headline">
         <p className="text-xs font-medium uppercase tracking-wider text-[var(--accent-text)]">The finding</p>
         <h2 id="headline" className="mt-2 max-w-4xl text-xl font-semibold leading-snug tracking-tight sm:text-2xl">
@@ -91,7 +100,7 @@ export function Home() {
             <p className="font-medium">Traders and researchers</p>
             <p className="mt-1.5 text-sm text-[var(--muted)]">
               Check any token&apos;s real holders, concentration and organic volume, with proof for every link. {n(all.length)} nad.fun tokens and{" "}
-              {n(meta?.counts.entities ?? 0)} entities in the current window.
+              {n(meta?.counts.entities ?? 0)} entities in {meta?.frozen ? "the study" : "the current window"}.
             </p>
             <div className="mt-auto pt-4">
               <a href="#screener" className="inline-block rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--c-accent-ink)] hover:opacity-90">Explore tokens</a>

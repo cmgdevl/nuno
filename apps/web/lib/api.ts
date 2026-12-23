@@ -92,6 +92,8 @@ export interface Meta {
   sourceTime?: string;
   chainHead?: number;
   behindBlocks?: number;
+  /** A finished dataset that is no longer updated. */
+  frozen?: boolean;
   generatedAt: string;
   window: { startBlock: number; endBlock: number; days: number; coveredDays: number; startTime?: string; endTime?: string };
   counts: Record<string, number>;

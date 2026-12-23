@@ -38,7 +38,7 @@ export interface Freshness {
 export async function exportStatic(
   db: SqlDb,
   outDir: string,
-  opts: { dbSizeBytes: number; backfillDays: number; label?: string; freshness?: (sourceBlock: number, windowStart: number) => Promise<Freshness | null> },
+  opts: { dbSizeBytes: number; backfillDays: number; label?: string; /** A finished dataset: dated, never reported as behind. */ frozen?: boolean; freshness?: (sourceBlock: number, windowStart: number) => Promise<Freshness | null> },
 ): Promise<ExportResult> {
   const book = new AddressBook(db);
   const repo = new SqlRepo(db, book);
@@ -67,10 +67,13 @@ export async function exportStatic(
 
   const entityIds = (await db.selectDistinct({ e: s.entityMembers.entity }).from(s.entityMembers)).map((r) => r.e);
   const fresh = opts.freshness ? await opts.freshness(sourceBlock, windowStart) : null;
+  if (opts.frozen && !fresh) throw new Error("a frozen export needs its dates: block times could not be read");
   write("meta.json", {
+    ...(opts.frozen ? { frozen: true } : {}),
     ...(opts.label ? { label: opts.label } : {}),
     sourceBlock,
-    ...(fresh ? { sourceTime: fresh.sourceTime, chainHead: fresh.chainHead, behindBlocks: Math.max(0, fresh.chainHead - sourceBlock) } : {}),
+    ...(fresh ? { sourceTime: fresh.sourceTime } : {}),
+    ...(fresh && !opts.frozen ? { chainHead: fresh.chainHead, behindBlocks: Math.max(0, fresh.chainHead - sourceBlock) } : {}),
     generatedAt: new Date().toISOString(),
     dbSizeBytes: opts.dbSizeBytes,
     window: {

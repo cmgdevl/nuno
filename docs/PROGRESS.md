@@ -302,3 +302,9 @@ Approved public wording: "Every nad.fun launch from Oct 2–9, 2026 came from 10
 - **Publishing** falls back to `deployments/monad-testnet.json`, and is skipped while the data is more than 1 h behind.
 - **Health step:** the run fails when the data is over 6 h old and not catching up, or snapshots fail. The site shows the age of the data, not of the build.
 - **Measured on mainnet:** a 40 s indexing budget covered about 36,000 blocks.
+
+## 2026-12-23: frozen as a case study
+
+- nad.fun had fallen to 4 launches and 244 trades in 3.8 days (window from 2026-12-15), so the project is no longer run live.
+- The `tick` workflow is disabled and its schedule removed. `deploy.yml` publishes the stored dataset (Oct 4-20, block 115,172,810) with `frozen: true`.
+- Headline re-checked under stricter rules: 165 of 556 launches by the 10-wallet group under the published rules, without single-transfer links, and with funding evidence only.

@@ -100,6 +100,7 @@ function Freshness() {
     <FreshnessBar
       sourceBlock={meta.sourceBlock}
       sourceTime={meta.sourceTime ?? null}
+      frozen={meta.frozen ?? false}
       window={range}
       contrastLabel={hasDataset("contrast") ? (api.meta("contrast")?.label ?? "historical week") : null}
     />

@@ -1,6 +1,6 @@
 # Nuno static API
 
-Plain JSON files served with the site (Vercel), rebuilt by the scheduled pipeline several times a day. Check `sourceTime` in `api/meta.json` (time of the last indexed block) before you rely on the numbers; `generatedAt` is only the export time. No key needed; files are static and cacheable.. Addresses are lowercase. Paths are relative to the site root.
+Plain JSON files served with the site (Vercel), for a finished study: nad.fun tokens launched Oct 4–20, 2026. The data is no longer updated (`frozen: true` in `api/meta.json`), so do not use it to judge a token today. No key needed; files are static and cacheable.. Addresses are lowercase. Paths are relative to the site root.
 
 | Path | Contents |
 |---|---|

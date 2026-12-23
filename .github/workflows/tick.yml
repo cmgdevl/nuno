@@ -1,4 +1,4 @@
-# Scheduled every 20 minutes; GitHub starts far fewer runs (1-8 a day, Oct-Dec 2026), so each run indexes
+# The live pipeline (paused). When it was scheduled every 20 minutes, GitHub started far fewer runs (1-8 a day, Oct-Dec 2026), so each run indexes
 # until the chain head or its time budget. Restore the DB from the `data` branch, run one pipeline tick
 # (index → funding → cluster/metrics → testnet snapshots → Nansen hub checks), save the DB,
 # export the static API, build the static site and deploy it to Vercel (Hobby). The backend (pipeline,
@@ -6,8 +6,9 @@
 name: tick
 
 on:
-  schedule:
-    - cron: "*/20 * * * *"
+  # Paused since 2026-12-23: the site is a finished case study (see deploy.yml). To run Nuno live again, restore
+  #   schedule: [{ cron: "*/20 * * * *" }]
+  # and enable the workflow. The first run restarts the window and keeps the October dataset as the historical set.
   workflow_dispatch:
 
 permissions:

@@ -180,6 +180,7 @@ async function main() {
         dbSizeBytes: await dbBytes(db, config.localDbPath),
         backfillDays: cfg.backfillDays,
         label: process.env.EXPORT_LABEL || undefined,
+        frozen: process.env.EXPORT_FROZEN === "1",
         // The contrast dataset is a fixed historical week: freshness does not apply.
         freshness: process.env.EXPORT_LABEL ? undefined : freshness,
       });

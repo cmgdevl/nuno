@@ -145,12 +145,12 @@ function buy(address token) external {
     : "";
   const range = meta?.window.startTime && meta.window.endTime ? dateRange(meta.window.startTime, meta.window.endTime) : null;
   const limits: Array<[string, React.ReactNode]> = [
-    ["Refresh", "several times a day; check sourceTime in meta.json"],
-    ["Window", `${meta?.window.days ?? 7} days${range ? ` (now ${range})` : ""}`],
+    ["Updates", "none: the study is finished"],
+    ["Window", `${meta?.window.days ?? 7} days${range ? ` rolling, covering ${range}` : ""}`],
     ["Reads", "nad.fun on Monad mainnet (chain 143)"],
     ["Publishes", `NunoFeed on Monad testnet (chain ${dep?.chainId ?? 10143})`],
     ["Key", "none required"],
-    ["Rate", "static files; cache them and re-fetch after each refresh"],
+    ["Rate", "static files; cache them freely"],
   ];
 
   return (
@@ -170,7 +170,7 @@ function buy(address token) external {
 
       <H2 id="api">JSON API</H2>
       <p className="mt-2 max-w-[70ch] text-[var(--muted)]">
-        Plain files served next to this site and rebuilt several times a day. Addresses are lowercase. Select an endpoint to see its URL, examples and a
+        Plain files served next to this site. The dataset is finished and no longer changes. Addresses are lowercase. Select an endpoint to see its URL, examples and a
         real sample.
       </p>
       <div className="mt-6">
@@ -270,9 +270,9 @@ function buy(address token) external {
       <H2 id="limits">Limits</H2>
       <div className="mt-6 grid gap-12 lg:grid-cols-[55fr_45fr]">
         <ul className="min-w-0 list-disc space-y-1.5 pl-5 text-[var(--muted)]">
-          <li>Covers nad.fun tokens launched in about the last week; older tokens drop out of the window.</li>
+          <li>Covers nad.fun tokens launched{range ? ` ${range}` : " in the study window"} only.</li>
           <li>
-            Rebuilt several times a day; <a className="text-[var(--accent-text)] underline" href={url("api/meta.json")}>meta.json</a> says how fresh the data is.
+            No longer updated, so do not use it to judge a token today; <a className="text-[var(--accent-text)] underline" href={url("api/meta.json")}>meta.json</a> has the dates.
           </li>
           <li>The contracts are on testnet: the numbers are real mainnet data, but don&apos;t secure real funds with them.</li>
           <li>Clusters are a careful best guess from public transactions, not a certainty. Every link carries its proof so you can check it.</li>
