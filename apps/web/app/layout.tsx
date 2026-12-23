@@ -32,7 +32,7 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: `Nuno: ${TAGLINE.replace(/\.$/, "")}`, description: ONE_LINER, images: [`${SITE_URL}/og.png`] },
 };
 
-const REPO = "https://github.com/andrew1234-arch/nuno";
+const REPO = "https://github.com/cmgdevl/nuno";
 
 const NAV: Array<[string, string]> = [
   ["/#screener", "Screener"],
